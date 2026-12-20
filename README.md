@@ -1,5 +1,7 @@
 # CVE 速览
 
+[![CI](https://github.com/liu56646/CVEIntel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/liu56646/CVEIntel/actions/workflows/ci.yml)
+
 自用、免账号的 iOS 漏洞情报应用。客户端使用 SwiftUI 与 SwiftData。浏览、搜索、收藏和本地关注可直接运行。只有远程提醒需要部署 [Cloudflare 监控服务](worker/README.md)。
 
 <img src="docs/simulator.png" width="310" alt="iPhone 模拟器中的实时情报列表">
@@ -23,7 +25,20 @@ bash checks/personal.sh TEAM_ID DEVICE_ID BUNDLE_ID
 
 把三个参数换成自己的开发团队 ID、设备标识和唯一的 Bundle ID。首次打开时，如果 iOS 提示未信任，请在「设置 → 通用 → VPN 与设备管理」中核对并信任自己的开发者账号。个人开发签名有效期较短，到期后使用同一开发团队和 Bundle ID 重新运行脚本覆盖安装，避免先卸载造成数据丢失。
 
-[手动构建模板](checks/ios-unsigned.yml) 可复制到 `.github/workflows/ios.yml`，在 GitHub Actions 上手动构建未签名的 IPA。该文件默认不启用，产物仍需签名才能安装。
+### 自动检查与构建
+
+打开 [GitHub Actions → CI](https://github.com/liu56646/CVEIntel/actions/workflows/ci.yml)，选择 **Run workflow** 可在指定分支运行全套检查。默认勾选生成 IPA，取消勾选可只跑测试。无需配置 Apple 或 Cloudflare 密钥。
+
+| 触发方式 | 自动检查 | 产物 |
+| --- | --- | --- |
+| 提交到 `main` | Swift、Worker、跨端联调、脚本及工作流检查。涉及 `ios/`、`checks/` 或工作流时再跑 iPhone 模拟器 | 运行模拟器测试并通过后生成未签名 IPA |
+| 向 `main` 提交 PR | 与主分支相同的测试和路径判断 | 不打包 |
+| 推送 `v*` 标签 | 全套检查，含 Xcode 和 SwiftData | 未签名 IPA |
+| 手动运行 | 全套检查，含 Xcode 和 SwiftData | 可选未签名 IPA |
+
+在运行摘要的 **Artifacts** 下载 `CVEIntel-unsigned-<提交 SHA>`，解压后在同一目录运行 `shasum -a 256 -c SHA256SUMS.txt`。构建包保留 14 天，需要本地签名才能安装。模拟器测试失败时，如生成了 `.xcresult`，可在 5 天内下载并用 Xcode 打开。工作流只做 Wrangler 部署预检，不会自动发布、安装或向 APNs 发送真实请求。
+
+合并前查看汇总检查 **CI passed**。只有本次需要的任务都成功才会通过。分支保护可将它选为必需检查。Dependabot 每周一检查 GitHub Actions 与 Worker 的 npm 依赖，更新通过 PR 审阅，不自动合并。详见 [工作流](.github/workflows/ci.yml) 和 [依赖更新配置](.github/dependabot.yml)。
 
 ### 连接远程通知
 
@@ -63,6 +78,8 @@ bash checks/contract.sh
 跨端测试使用应用的 Swift 代码生成一次性订阅请求，在本地 workerd 中执行两轮 Cron，验证只产生一条模拟 APNs 请求和一条 KV 回执，最后回到 Swift 校验通知参数及路由。全程不需要真实凭据，也不会部署。
 
 在装有 Xcode 的 Mac 上执行 `bash checks/ios.sh` 或在 Xcode 按 ⌘U。脚本会选择一个可用的 iPhone 模拟器，同时运行 SwiftData 测试。可传入具体的模拟器 UDID。
+
+在 Mac 上运行 `bash checks/ipa.sh dist` 可以复现 CI 的 Release 打包。脚本会核对 arm64 架构、真机平台、应用资源及签名状态，再把 IPA 和 SHA-256 校验文件写入 `dist/`。
 
 ### 验证通知点击和缓存
 

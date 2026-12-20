@@ -1,0 +1,167 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_ipa:
+        description: 测试通过后生成未签名 iPhone IPA
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  checks:
+    name: Workflow lint and Swift tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      ios: ${{ steps.scope.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether an iOS runner is needed
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Missing history, new branches, tags and manual runs always get a full build.
+          ios=true
+          if [[ "$GITHUB_REF_TYPE" != tag && -n "$BASE" ]] &&
+             git cat-file -e "$BASE^{commit}" 2>/dev/null &&
+             git diff --quiet "$BASE" "$GITHUB_SHA" -- ios checks .github/workflows; then
+            ios=false
+          fi
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
+          echo "Run iOS simulator tests: $ios" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check workflows and shell scripts
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            -o "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color .github/workflows/*.yml
+          shellcheck --severity=warning checks/*.sh
+      - name: Test Swift providers, filters and subscriptions
+        run: |
+          swift --version
+          swift test --package-path ios
+
+  worker:
+    name: Worker and Swift notification contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_CF_FETCH_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: worker
+      - name: Test subscription rules and APNs requests
+        run: npm test
+        working-directory: worker
+      - name: Exercise Cron, Durable Object and KV in workerd
+        run: npm run test:runtime
+        working-directory: worker
+      - name: Verify Swift → Worker → mocked APNs → Swift
+        run: bash checks/contract.sh
+      - name: Verify Cloudflare bundle without deploying
+        run: npm run check
+        working-directory: worker
+
+  ios:
+    name: iOS simulator and device build
+    needs: [checks, worker]
+    if: needs.checks.outputs.ios == 'true'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test iOS app and SwiftData
+        id: tests
+        env:
+          RESULT_BUNDLE_PATH: ${{ runner.temp }}/CVEIntel.xcresult
+        run: |
+          xcodebuild -version
+          bash checks/ios.sh
+      - name: Preserve failed XCTest diagnostics
+        if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-test-results-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/*.xcresult
+          if-no-files-found: warn
+          retention-days: 5
+      - name: Build and validate unsigned arm64 IPA
+        id: package
+        if: github.event_name == 'push' || inputs.build_ipa
+        run: bash checks/ipa.sh "$RUNNER_TEMP/dist"
+      - name: Upload IPA and SHA-256 checksums
+        id: upload
+        if: steps.package.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CVEIntel-unsigned-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/dist/CVEIntel-unsigned.ipa
+            ${{ runner.temp }}/dist/SHA256SUMS.txt
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Link verified package
+        if: steps.upload.outcome == 'success'
+        env:
+          URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          {
+            echo "### [下载未签名 iPhone 安装包及校验文件]($URL)"
+            echo
+            echo "提交 \`$GITHUB_SHA\`。安装前需要使用 Apple 开发者证书签名。"
+            echo
+            echo '~~~'
+            cat "$RUNNER_TEMP/dist/SHA256SUMS.txt"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  required:
+    name: CI passed
+    if: always()
+    needs: [checks, worker, ios]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require all applicable jobs
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          WORKER: ${{ needs.worker.result }}
+          IOS_REQUIRED: ${{ needs.checks.outputs.ios }}
+          IOS: ${{ needs.ios.result }}
+        run: |
+          echo "Checks=$CHECKS Worker=$WORKER iOS=$IOS (required=$IOS_REQUIRED)"
+          [[ "$CHECKS" == success && "$WORKER" == success ]]
+          [[ "$IOS_REQUIRED:$IOS" == true:success || "$IOS_REQUIRED:$IOS" == false:skipped ]]

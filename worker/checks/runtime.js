@@ -13,9 +13,10 @@ const keys = await crypto.subtle.generateKey(
 const der = await crypto.subtle.exportKey("pkcs8", keys.privateKey);
 const token = "aa".repeat(32);
 const cveId = "CVE-2026-12345";
-const published = new Date(Date.now() + 60000).toISOString();
+let published;
 const delivered = [];
 const mf = new Miniflare(convertV4MiniflareOptions({
+  cf: false,
   modules: ["index", "monitor", "feed", "apns", "policy"].map(name => ({
     type: "ESModule", path: "src/" + name + ".js",
   })),
@@ -28,7 +29,11 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     APNS_TOPIC: "example.cve", APNS_PRIVATE_KEY: Buffer.from(der).toString("base64"),
   },
   outboundService: async request => {
-    if (request.url === deltaURL) return Response.json([{ fetchTime: published, new: [{ cveId }] }]);
+    if (request.url === deltaURL) {
+      // Baseline is set by PUT, so create the stable fixture after the subscription.
+      published ??= new Date(Date.now() + 1000).toISOString();
+      return Response.json([{ fetchTime: published, new: [{ cveId }] }]);
+    }
     if (request.url.endsWith("/2026/12xxx/" + cveId + ".json")) {
       return Response.json({
         cveMetadata: { cveId, datePublished: published, state: "PUBLISHED", assignerShortName: "example" },
