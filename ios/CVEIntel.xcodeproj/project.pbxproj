@@ -1,0 +1,368 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		FD7261B2D8FC917BE7320001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FD7261B2D8FC917BE7320002 /* Assets.xcassets */; };
+		FD7261B2D8FC917BE7320003 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FD7261B2D8FC917BE7320004 /* PrivacyInfo.xcprivacy */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		FD7261B2D8FC917BE7320005 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FD7261B2D8FC917BE7320006 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FD7261B2D8FC917BE7320007;
+			remoteInfo = CVEIntel;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		FD7261B2D8FC917BE7320008 /* CVEIntel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CVEIntel.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FD7261B2D8FC917BE7320009 /* CVEIntelTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CVEIntelTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FD7261B2D8FC917BE7320002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		FD7261B2D8FC917BE7320004 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		FD7261B2D8FC917BE7320010 /* CVEIntel.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CVEIntel.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		FD7261B2D8FC917BE7320011 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		FD7261B2D8FC917BE7320012 /* Core */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Core; sourceTree = "<group>"; };
+		FD7261B2D8FC917BE7320013 /* Data */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Data; sourceTree = "<group>"; };
+		FD7261B2D8FC917BE7320014 /* UI */ = {isa = PBXFileSystemSynchronizedRootGroup; path = UI; sourceTree = "<group>"; };
+		FD7261B2D8FC917BE7320015 /* CVEIntelTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = CVEIntelTests; sourceTree = "<group>"; };
+		FD7261B2D8FC917BE7320016 /* DeviceTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DeviceTests; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		FD7261B2D8FC917BE7320017 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FD7261B2D8FC917BE7320018 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		FD7261B2D8FC917BE7320019 = {
+			isa = PBXGroup;
+			children = (
+				FD7261B2D8FC917BE7320020 /* CVEIntel */,
+				FD7261B2D8FC917BE7320015 /* CVEIntelTests */,
+				FD7261B2D8FC917BE7320016 /* DeviceTests */,
+				FD7261B2D8FC917BE7320021 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FD7261B2D8FC917BE7320020 /* CVEIntel */ = {
+			isa = PBXGroup;
+			children = (
+				FD7261B2D8FC917BE7320011 /* App */,
+				FD7261B2D8FC917BE7320012 /* Core */,
+				FD7261B2D8FC917BE7320013 /* Data */,
+				FD7261B2D8FC917BE7320014 /* UI */,
+				FD7261B2D8FC917BE7320002 /* Assets.xcassets */,
+				FD7261B2D8FC917BE7320010 /* CVEIntel.entitlements */,
+				FD7261B2D8FC917BE7320004 /* PrivacyInfo.xcprivacy */,
+			);
+			path = CVEIntel;
+			sourceTree = "<group>";
+		};
+		FD7261B2D8FC917BE7320021 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FD7261B2D8FC917BE7320008 /* CVEIntel.app */,
+				FD7261B2D8FC917BE7320009 /* CVEIntelTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		FD7261B2D8FC917BE7320007 /* CVEIntel */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FD7261B2D8FC917BE7320022 /* Build configuration list for PBXNativeTarget "CVEIntel" */;
+			buildPhases = (
+				FD7261B2D8FC917BE7320023 /* Sources */,
+				FD7261B2D8FC917BE7320017 /* Frameworks */,
+				FD7261B2D8FC917BE7320024 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				FD7261B2D8FC917BE7320011 /* App */,
+				FD7261B2D8FC917BE7320012 /* Core */,
+				FD7261B2D8FC917BE7320013 /* Data */,
+				FD7261B2D8FC917BE7320014 /* UI */,
+			);
+			name = CVEIntel;
+			packageProductDependencies = ();
+			productName = CVEIntel;
+			productReference = FD7261B2D8FC917BE7320008 /* CVEIntel.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FD7261B2D8FC917BE7320025 /* CVEIntelTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FD7261B2D8FC917BE7320026 /* Build configuration list for PBXNativeTarget "CVEIntelTests" */;
+			buildPhases = (
+				FD7261B2D8FC917BE7320027 /* Sources */,
+				FD7261B2D8FC917BE7320018 /* Frameworks */,
+				FD7261B2D8FC917BE7320028 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (
+				FD7261B2D8FC917BE7320029 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FD7261B2D8FC917BE7320015 /* CVEIntelTests */,
+				FD7261B2D8FC917BE7320016 /* DeviceTests */,
+			);
+			name = CVEIntelTests;
+			packageProductDependencies = ();
+			productName = CVEIntelTests;
+			productReference = FD7261B2D8FC917BE7320009 /* CVEIntelTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		FD7261B2D8FC917BE7320006 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					FD7261B2D8FC917BE7320007 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+						SystemCapabilities = {
+							com.apple.Push = {
+								enabled = 1;
+							};
+						};
+					};
+					FD7261B2D8FC917BE7320025 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = FD7261B2D8FC917BE7320007;
+					};
+				};
+			};
+			buildConfigurationList = FD7261B2D8FC917BE7320030 /* Build configuration list for PBXProject "CVEIntel" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				Base,
+			);
+			mainGroup = FD7261B2D8FC917BE7320019;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = FD7261B2D8FC917BE7320021 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				FD7261B2D8FC917BE7320007 /* CVEIntel */,
+				FD7261B2D8FC917BE7320025 /* CVEIntelTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		FD7261B2D8FC917BE7320024 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FD7261B2D8FC917BE7320001 /* Assets.xcassets in Resources */,
+				FD7261B2D8FC917BE7320003 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FD7261B2D8FC917BE7320028 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		FD7261B2D8FC917BE7320023 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FD7261B2D8FC917BE7320027 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		FD7261B2D8FC917BE7320029 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FD7261B2D8FC917BE7320007 /* CVEIntel */;
+			targetProxy = FD7261B2D8FC917BE7320005 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		FD7261B2D8FC917BE7320031 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FD7261B2D8FC917BE7320032 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		FD7261B2D8FC917BE7320033 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = CVEIntel/CVEIntel.entitlements;
+				INFOPLIST_KEY_CFBundleDisplayName = "CVE 速览";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.CVEIntel;
+				PRODUCT_MODULE_NAME = CVEIntel;
+			};
+			name = Debug;
+		};
+		FD7261B2D8FC917BE7320034 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = CVEIntel/CVEIntel.entitlements;
+				INFOPLIST_KEY_CFBundleDisplayName = "CVE 速览";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.CVEIntel;
+				PRODUCT_MODULE_NAME = CVEIntel;
+			};
+			name = Release;
+		};
+		FD7261B2D8FC917BE7320035 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks",);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.CVEIntelTests;
+				SKIP_INSTALL = YES;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CVEIntel.app/CVEIntel";
+			};
+			name = Debug;
+		};
+		FD7261B2D8FC917BE7320036 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks",);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.CVEIntelTests;
+				SKIP_INSTALL = YES;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CVEIntel.app/CVEIntel";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		FD7261B2D8FC917BE7320030 /* Build configuration list for PBXProject "CVEIntel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FD7261B2D8FC917BE7320031 /* Debug */,
+				FD7261B2D8FC917BE7320032 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FD7261B2D8FC917BE7320022 /* Build configuration list for PBXNativeTarget "CVEIntel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FD7261B2D8FC917BE7320033 /* Debug */,
+				FD7261B2D8FC917BE7320034 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FD7261B2D8FC917BE7320026 /* Build configuration list for PBXNativeTarget "CVEIntelTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FD7261B2D8FC917BE7320035 /* Debug */,
+				FD7261B2D8FC917BE7320036 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = FD7261B2D8FC917BE7320006 /* Project object */;
+}

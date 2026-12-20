@@ -1,0 +1,23 @@
+name = "cveintel-monitor"
+main = "src/index.js"
+compatibility_date = "2026-04-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+APNS_ENVIRONMENT = "sandbox"
+APNS_TOPIC = "com.example.CVEIntel"
+
+[[kv_namespaces]]
+binding = "PUSHED"
+# Replace this value with the namespace ID printed by wrangler kv namespace create.
+id = "00000000000000000000000000000000"
+
+[[durable_objects.bindings]]
+name = "MONITOR"
+class_name = "Monitor"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Monitor"]

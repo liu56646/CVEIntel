@@ -1,0 +1,35 @@
+name: iOS unsigned IPA
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and package CVEIntel for iPhoneOS
+        shell: bash
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/CVEIntel.xcodeproj -scheme CVEIntel \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          cd "$RUNNER_TEMP"
+          mkdir Payload
+          ditto DerivedData/Build/Products/Release-iphoneos/CVEIntel.app Payload/CVEIntel.app
+          test -x Payload/CVEIntel.app/CVEIntel
+          ditto -c -k --norsrc --keepParent Payload CVEIntel-unsigned.ipa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/CVEIntel-unsigned.ipa
+          archive: false
+          if-no-files-found: error
+          retention-days: 3
