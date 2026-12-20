@@ -1,6 +1,7 @@
 # CVE 速览
 
 [![CI](https://github.com/liu56646/CVEIntel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/liu56646/CVEIntel/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 自用、免账号的 iOS 漏洞情报应用。客户端使用 SwiftUI 与 SwiftData。浏览、搜索、收藏和本地关注可直接运行。只有远程提醒需要部署 [Cloudflare 监控服务](worker/README.md)。
 
@@ -102,3 +103,11 @@ xcrun simctl push booted com.example.CVEIntel examples/CVE-2024-3094.apns
 CVE™ © The MITRE Corporation，参见 [CVE 使用条款](https://www.cve.org/Legal/TermsOfUse)。另使用 [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)、[NIST NVD](https://nvd.nist.gov/developers/vulnerabilities) 与 FIRST EPSS SIG 数据。EPSS 评分由 Empirical Security 生成。
 
 This product uses data from the NVD API but is not endorsed or certified by the NVD.
+
+## 参与贡献
+
+欢迎通过 [Issues](https://github.com/liu56646/CVEIntel/issues) 报告问题或提出建议。提交 PR 前，请按[测试与验收](#测试与验收)运行相关检查，说明改动和复现步骤。请使用模拟数据，避免将设备令牌、同步密钥、签名证书或真实服务地址写入代码、日志和截图。
+
+## 开源许可
+
+Copyright 2026 liu56646。项目原创代码和资源采用 [Apache License 2.0](LICENSE)，署名信息见 [NOTICE](NOTICE)。第三方依赖、外部漏洞记录和评分各自适用原有的许可与使用条款。
