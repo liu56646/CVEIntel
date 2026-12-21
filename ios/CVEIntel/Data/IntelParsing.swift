@@ -245,6 +245,40 @@ enum IntelParsing {
         )
     }
 
+    static func recentSummaries(_ data: Data) throws -> [CVE] {
+        // Decode optional fields independently. An invalid title/score should
+        // not hide other records, and booleans are not valid CVSS numbers.
+        struct Index: Decodable {
+            struct Row: Decodable {
+                enum Key: String, CodingKey { case id, title, product, publishedAt, modifiedAt, cvss }
+                let value: CVE?
+
+                init(from decoder: Decoder) throws {
+                    guard let row = try? decoder.container(keyedBy: Key.self),
+                          let id = try? row.decode(String.self, forKey: .id), CVE.isValidID(id) else {
+                        value = nil
+                        return
+                    }
+                    func text(_ key: Key) -> String? {
+                        try? row.decode(String.self, forKey: key).trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                    let score = try? row.decode(Double.self, forKey: .cvss)
+                    let product = text(.product) ?? ""
+                    value = CVE(id: id, title: text(.title) ?? "",
+                                published: IntelParsing.date(text(.publishedAt)),
+                                updated: IntelParsing.date(text(.modifiedAt)),
+                                cvss: score.flatMap { (0...10).contains($0) ? $0 : nil },
+                                products: product.isEmpty ? [] : [product])
+                }
+            }
+            let items: [Row]
+        }
+        var seen = Set<String>()
+        let results = try decode(Index.self, data).items.compactMap(\.value).filter { seen.insert($0.id).inserted }
+        guard !results.isEmpty else { throw IntelError.invalidData }
+        return Array(results.prefix(100))
+    }
+
     static func searchPage(_ data: Data, offset: Int) throws -> CVEPage {
         let response = try decode(NVDResponse.self, data)
         guard response.startIndex == offset, response.totalResults >= 0 else { throw IntelError.invalidData }

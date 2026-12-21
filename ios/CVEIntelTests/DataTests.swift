@@ -56,7 +56,203 @@ private actor FeedServer {
     }
 }
 
+// Keep requests and UI callbacks on the same actor. The tests can inspect
+// the state at first paint without guessing the order of the later responses.
+@MainActor private final class PreviewServer {
+    let id = "CVE-2024-3001"
+    let other = "CVE-2024-3002"
+    var withdrawn = Set<String>()
+    private(set) var requests: [URL] = []
+
+    func load(_ request: URLRequest) throws -> Data {
+        let url = try XCTUnwrap(request.url)
+        requests.append(url)
+        switch url.host {
+        case "cve.now":
+            return Data("""
+            {"items":[{"id":"\(id)","title":"Unverified title","kev":false},
+                      {"id":"\(other)","title":"Another title","cvss":7.1}]}
+            """.utf8)
+        case "services.nvd.nist.gov":
+            return Data("""
+            {"startIndex":0,"totalResults":2,"vulnerabilities":[{"cve":{
+              "id":"\(id)","descriptions":[{"lang":"en","value":"NVD preview"}],
+              "weaknesses":[{"description":[{"lang":"en","value":"CWE-89"}]}]
+            }}]}
+            """.utf8)
+        case "www.cisa.gov":
+            return Data(#"{"count":1,"vulnerabilities":[{"cveID":"CVE-2024-3001"}]}"#.utf8)
+        case "api.first.org":
+            return Data(#"{"status":"OK","data":[{"cve":"CVE-2024-3001","epss":"0.023"}]}"#.utf8)
+        case "raw.githubusercontent.com":
+            let key = url.deletingPathExtension().lastPathComponent
+            guard key == id || key == other else { throw IntelError.missing }
+            return fixture(key, state: withdrawn.contains(key) ? "REJECTED" : "PUBLISHED")
+        case "cveawg.mitre.org":
+            // A stale mirror must never resurrect an explicitly rejected CVE.
+            return fixture(url.lastPathComponent)
+        default:
+            throw URLError(.unsupportedURL)
+        }
+    }
+}
+
 final class DataTests: XCTestCase {
+    func testRecentSummariesValidateIDsAndNeverInferRiskFromIndex() throws {
+        let data = Data("""
+        {"items":[
+          {"id":"CVE-2024-3001","title":"  First  ","cvss":8.2,"product":"Widget",
+           "publishedAt":"2024-01-02T00:00:00Z","modifiedAt":"2024-01-03T00:00:00Z",
+           "kev":true,"isKev":true,"epss":0.99},
+          {"id":"../bad"},{"id":"CVE-2024-12"},{},{"id":100},null,"bad row",
+          {"id":"CVE-2024-3001","title":"Duplicate"},
+          {"id":"CVE-2024-3002","title":null,"cvss":11,"product":42,"modifiedAt":"bad","kev":false},
+          {"id":"CVE-2024-3003","cvss":"invalid","publishedAt":null,"title":[]},
+          {"id":"CVE-2024-3004"},
+          {"id":"CVE-2024-3005","cvss":true},{"id":"CVE-2024-3006","cvss":false},
+          {"id":"CVE-2024-3007","cvss":1},{"id":"CVE-2024-3008","cvss":0}
+        ]}
+        """.utf8)
+        let rows = try IntelParsing.recentSummaries(data)
+        XCTAssertEqual(rows.map(\.id), (3001...3008).map { "CVE-2024-\($0)" })
+        let first = try XCTUnwrap(rows.first)
+        XCTAssertEqual(first.title, "First")
+        XCTAssertEqual(first.products, ["Widget"])
+        XCTAssertEqual(first.cvss, 8.2)
+        XCTAssertEqual(first.severity, "HIGH")
+        XCTAssertEqual(try XCTUnwrap(first.updated).timeIntervalSince(XCTUnwrap(first.published)), 86400)
+        XCTAssertTrue(rows.allSatisfy { $0.kev == nil && $0.epss == nil })
+        for row in rows.dropFirst().dropLast(2) { XCTAssertEqual(row, CVE(id: row.id)) }
+        // JSON booleans can bridge to NSNumber. Only actual numbers are scores.
+        XCTAssertEqual(rows.suffix(2).map(\.cvss), [1, 0])
+        XCTAssertThrowsError(try IntelParsing.recentSummaries(Data(#"{"items":[{"id":"bad"}]}"#.utf8))) {
+            XCTAssertEqual($0 as? IntelError, .invalidData)
+        }
+    }
+
+    @MainActor func testLatestPreviewsSummariesThenRemovesWithdrawals() async throws {
+        let server = PreviewServer()
+        server.withdrawn.insert(server.other)
+        let provider = IntelProvider { try await server.load($0) }
+        var previews: [FeedPreview] = []
+        let page = try await provider.latest(offset: 0) { preview in
+            if previews.isEmpty { XCTAssertEqual(server.requests.map(\.host), ["cve.now"]) }
+            previews.append(preview)
+        }
+        let first = try XCTUnwrap(previews.first)
+        XCTAssertEqual(first.items.map(\.title), ["Unverified title", "Another title"])
+        XCTAssertEqual(first.provisional, [server.id, server.other])
+        XCTAssertTrue(first.items.allSatisfy { $0.kev == nil && $0.epss == nil })
+        let removed = try XCTUnwrap(previews.firstIndex { !$0.provisional.contains(server.other) })
+        for update in previews[removed...] {
+            XCTAssertFalse(update.items.contains { $0.id == server.other })
+        }
+        XCTAssertEqual(previews.last?.provisional, [])
+        XCTAssertEqual(previews.last?.items, page.items)
+        XCTAssertEqual(page.items.map(\.id), [server.id])
+        XCTAssertEqual(page.items.first?.title, "Example update")
+        XCTAssertEqual(page.items.first?.kev, true)
+        XCTAssertEqual(page.items.first?.epss, 0.023)
+    }
+
+    @MainActor func testEPSSAndVerifiedRecordsAreVisibleWhileCatalogIsPending() async throws {
+        let server = PreviewServer()
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        // Only the progress callback opens the gate on the successful path.
+        // Bound the wait so a regression fails instead of hanging CI.
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(3))
+            release.finish()
+        }
+        defer { timeout.cancel(); release.finish() }
+        let provider = IntelProvider { request in
+            if request.url?.host == "www.cisa.gov" {
+                for await _ in gate { break }
+            }
+            return try await server.load(request)
+        }
+        var sawPartial = false
+        let page = try await provider.latest(offset: 0) { draft in
+            if let first = draft.items.first, !draft.provisional.contains(first.id),
+               first.epss == 0.023, first.kev == nil {
+                sawPartial = true
+                release.finish()
+            }
+        }
+        XCTAssertTrue(sawPartial)
+        XCTAssertEqual(page.items.first?.kev, true)
+        XCTAssertEqual(page.items.first?.epss, 0.023)
+    }
+
+    @MainActor func testNVDCheckRequestsOneResultWithoutOtherSources() async throws {
+        let server = PreviewServer()
+        let provider = IntelProvider { try await server.load($0) }
+        _ = try await provider.check(.nvd)
+        XCTAssertEqual(server.requests.count, 1)
+        let url = try XCTUnwrap(server.requests.first)
+        XCTAssertEqual(url.host, "services.nvd.nist.gov")
+        let query = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        XCTAssertTrue(query.contains(URLQueryItem(name: "resultsPerPage", value: "1")))
+    }
+
+    @MainActor func testImmediateDetailReusesPageUntilRefreshInvalidatesWithdrawnRecord() async throws {
+        let server = PreviewServer()
+        let provider = IntelProvider { try await server.load($0) }
+        let page = try await provider.latest(offset: 0)
+        XCTAssertEqual(page.items.map(\.id), [server.id, server.other])
+        let initial = server.requests
+        server.withdrawn.insert(server.id)
+        // Inside the 90-second window both a score and a successful missing
+        // score are reusable. No real clock manipulation or sleeping needed.
+        for row in page.items {
+            let detail = try await provider.detail(row.id)
+            XCTAssertEqual(detail, row)
+        }
+        XCTAssertEqual(server.requests, initial)
+        for refresh in [true, false] {
+            do {
+                _ = try await provider.detail(server.id, refresh: refresh)
+                XCTFail("A withdrawal must invalidate even the earlier verified page entry")
+            } catch {
+                XCTAssertEqual(error as? IntelError, .withdrawn)
+            }
+        }
+        XCTAssertFalse(server.requests.contains { $0.host == "cveawg.mitre.org" })
+    }
+
+    @MainActor func testSearchPreviewPrecedesVerificationAndIndependentRiskSignals() async throws {
+        let server = PreviewServer()
+        let provider = IntelProvider { try await server.load($0) }
+        var previews: [FeedPreview] = []
+        let page = try await provider.search("Widget", offset: 0) { preview in
+            if previews.isEmpty { XCTAssertEqual(server.requests.map(\.host), ["services.nvd.nist.gov"]) }
+            previews.append(preview)
+        }
+        let first = try XCTUnwrap(previews.first)
+        XCTAssertEqual(first.provisional, [server.id])
+        let nvd = try XCTUnwrap(first.items.first)
+        XCTAssertEqual(nvd.title, "NVD preview")
+        XCTAssertNil(nvd.kev)
+        XCTAssertNil(nvd.epss)
+        let final = try XCTUnwrap(page.items.first)
+        XCTAssertEqual(final.title, "Example update")
+        XCTAssertTrue(final.cwes.contains("CWE-89"))
+        XCTAssertEqual(final.kev, true)
+        XCTAssertEqual(final.epss, 0.023)
+        XCTAssertEqual(page.next, 1)
+        XCTAssertEqual(previews.last?.provisional, [])
+        XCTAssertEqual(previews.last?.items, page.items)
+
+        var verified: CVE?
+        let detail = try await provider.detail(server.id) { verified = $0 }
+        let initial = try XCTUnwrap(verified)
+        XCTAssertNil(initial.kev)
+        XCTAssertNil(initial.epss)
+        XCTAssertEqual(initial.title, final.title)
+        XCTAssertEqual(initial.cwes, final.cwes)
+        XCTAssertEqual(detail, final)
+    }
+
     func testRecentAndDirectorySurviveRawHostTimeout() async throws {
         let provider = IntelProvider { request in
             switch request.url?.host {
@@ -146,6 +342,23 @@ final class DataTests: XCTestCase {
             _ = try await provider.detail("CVE-2024-0042/..")
             XCTFail("Invalid identifier")
         } catch { XCTAssertEqual(error as? IntelError, .invalidID) }
+    }
+
+    func testDirectoryUsesGitHubContentsWhenBothFileHostsFail() async throws {
+        let provider = IntelProvider { request in
+            switch request.url?.host {
+            case "cdn.jsdelivr.net": throw URLError(.networkConnectionLost)
+            case "raw.githubusercontent.com": return Data("[]".utf8)
+            case "api.github.com":
+                XCTAssertEqual(request.url?.path, "/repos/CVEProject/cve-website/contents/src/assets/data/CNAsList.json")
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/vnd.github.raw+json")
+                XCTAssertNil(request.value(forHTTPHeaderField: "Range"))
+                return Data(#"[{"shortName":"Example","organizationName":"Example Inc"}]"#.utf8)
+            default: throw URLError(.unsupportedURL)
+            }
+        }
+        let entries = try await provider.directory()
+        XCTAssertEqual(entries, [CNA(shortName: "Example", name: "Example Inc")])
     }
 
     func testDirectoryAndIncompleteSignals() throws {

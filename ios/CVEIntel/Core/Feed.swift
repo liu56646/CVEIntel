@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 enum Severity: String, CaseIterable, Identifiable {
     case critical = "CRITICAL", high = "HIGH", medium = "MEDIUM", low = "LOW"
@@ -99,5 +100,59 @@ struct FeedPages {
             }
         }
         next = page.next.flatMap { $0 > offset ? $0 : nil }
+    }
+}
+
+// The home and CNA tabs must page through the same in-memory delta snapshot.
+@MainActor @Observable final class FeedSession {
+    var pages = FeedPages()
+    private(set) var preview: FeedPages?
+    private(set) var provisional: Set<String> = []
+    var loading = false
+    var error: String?
+    var failedOffset = 0
+    var refreshed: Date?
+
+    func load(_ provider: any IntelProviding, query: String?, at offset: Int) async {
+        guard !Task.isCancelled, !loading else { return }
+        loading = true
+        error = nil
+        defer { finish() }
+        let update: PageUpdate = { [weak self] progress in
+            guard !Task.isCancelled else { return }
+            self?.show(progress, at: offset)
+        }
+        do {
+            let page: CVEPage
+            if let query {
+                page = try await provider.search(query, offset: offset, update: update)
+            } else {
+                page = try await provider.latest(offset: offset, update: update)
+            }
+            try Task.checkCancellation()
+            pages.accept(page, at: offset)
+            refreshed = Date()
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = error.localizedDescription
+            failedOffset = offset
+        }
+    }
+
+    func show(_ progress: FeedPreview, at offset: Int) {
+        // Leave the previous snapshot visible during pull-to-refresh.
+        guard offset > 0 || pages.items.isEmpty else { return }
+        var draft = pages
+        let existing = Set(pages.items.map(\.id))
+        let additions = progress.items.filter { !existing.contains($0.id) }
+        draft.accept(CVEPage(items: additions, next: pages.next), at: offset)
+        provisional = progress.provisional.subtracting(existing)
+        preview = draft
+    }
+
+    func finish() {
+        preview = nil
+        provisional.removeAll()
+        loading = false
     }
 }

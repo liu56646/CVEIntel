@@ -9,9 +9,12 @@ struct FeedView: View {
     @State private var filter = FeedFilter()
     @State private var showTextFilter = false
     @State private var searchResults = FeedSession()
+    @State private var searchTask: Task<Void, Never>?
 
     private var session: FeedSession { search ? searchResults : library.latest }
-    private var pages: FeedPages { session.pages }
+    private var pages: FeedPages { session.preview ?? session.pages }
+    private var home: Bool { cna == nil && !search }
+    private var waiting: Bool { pages.items.isEmpty && session.loading && session.error == nil }
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var browsing: Bool { !search || (!submitted.isEmpty && submitted == term) }
     private var candidates: [CVE] {
@@ -24,8 +27,11 @@ struct FeedView: View {
     private var localMatches: [CVE] {
         guard cna != nil || (search && !term.isEmpty) else { return [] }
         let remote = Set(pages.items.map(\.id))
-        let results = library.stored.values.compactMap(\.value).filter { item in
-            guard !remote.contains(item.id) else { return false }
+        var available = library.stored.values.compactMap(\.value)
+        if search { available += library.latest.pages.items }
+        var seen = remote
+        let results = available.filter { item in
+            guard seen.insert(item.id).inserted else { return false }
             if let cna { return item.cna == cna.id }
             return item.matches(term)
         }
@@ -37,6 +43,8 @@ struct FeedView: View {
             if search {
                 list.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                                 prompt: "CVE 编号、CWE 或关键词")
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
                     .onSubmit(of: .search) { submit() }
                     .onChange(of: query) { _, _ in
                         if term != submitted { reset() }
@@ -48,10 +56,12 @@ struct FeedView: View {
             }
         }
         .navigationTitle(cna?.shortName ?? (search ? "搜索" : "漏洞情报"))
+        .navigationBarTitleDisplayMode(home ? .inline : .large)
+        .navigationDestination(for: CVEDestination.self) { $0.detail }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 filters
-                if cna == nil && !search {
+                if home {
                     NavigationLink {
                         HistoryView()
                     } label: {
@@ -68,11 +78,26 @@ struct FeedView: View {
         let local = localMatches
         return List {
             if let cna { cnaHeader(cna) }
+            if home {
+                RiskOverview(items: pages.items, selected: $filter.severity,
+                             busy: session.loading, pending: session.provisional.count,
+                             refreshed: session.refreshed, failed: session.error != nil)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             if search && !browsing {
                 if term.isEmpty {
-                    ContentUnavailableView("查找漏洞", systemImage: "magnifyingglass",
-                        description: Text("输入编号或关键词。先匹配本地详情，提交后查询公开数据源。"))
-                        .listRowBackground(Color.clear)
+                    Section {
+                        suggestion("CVE 编号", "CVE-2024-3094", "number")
+                        suggestion("弱点分类", "CWE-79", "square.stack.3d.up")
+                        suggestion("厂商或产品", "WebKit", "shippingbox")
+                    } header: {
+                        Text("搜索示例")
+                    } footer: {
+                        Label("输入时先查本机收藏、通知缓存和已加载的情报。提交后才会在线搜索。",
+                              systemImage: "lock")
+                    }
                 } else {
                     Button { submit() } label: {
                         Label("在线搜索“\(term)”", systemImage: "magnifyingglass")
@@ -99,19 +124,28 @@ struct FeedView: View {
                     }
                 }
                 Section {
-                    ForEach(items) { item in CVELink(item: item) }
+                    ForEach(items) { item in
+                        CVELink(item: item, provisional: session.provisional.contains(item.id))
+                    }
                     if items.isEmpty && !session.loading && session.error == nil && session.refreshed != nil {
                         ContentUnavailableView(
                             filter.active ? "暂无符合条件的记录" : "未找到记录",
                             systemImage: "text.magnifyingglass",
                             description: Text(emptyHint)
                         )
-                        if filter.active { Button("清除筛选") { filter = FeedFilter() } }
+                        if filter.active { Button("清除筛选") { clearFilters() } }
                     }
                     if let error = session.error {
                         RetryRow(message: error) { Task { await load(session.failedOffset) } }
+                    } else if waiting && local.isEmpty && cna == nil {
+                        ForEach(0..<3, id: \.self) { _ in FeedPlaceholder() }
                     } else if session.loading {
-                        HStack { Spacer(); ProgressView().padding(.vertical, 8); Spacer() }
+                        HStack {
+                            Spacer()
+                            ProgressView().controlSize(.small)
+                            Text(progressText).font(.footnote).foregroundStyle(.secondary)
+                            Spacer()
+                        }.padding(.vertical, 10)
                     } else if let next = pages.next {
                         Button { Task { await load(next) } } label: {
                             Label("加载更多", systemImage: "chevron.down").frame(maxWidth: .infinity)
@@ -119,10 +153,14 @@ struct FeedView: View {
                     }
                 } header: {
                     HStack {
-                        Text("\(filter.order.rawValue) · \(items.count) 条")
+                        Text(waiting ? progressText : "\(filter.order.rawValue) · \(items.count) 条")
                         Spacer()
-                        if let refreshed = session.refreshed { Text(refreshed, style: .time) }
+                        if !home, let refreshed = session.refreshed { Text(refreshed, style: .time) }
+                        if home && filter.active {
+                            Button("清除筛选") { clearFilters() }
+                        }
                     }
+                    .textCase(nil)
                 } footer: {
                     if !pages.items.isEmpty {
                         Text("筛选和排序适用于已加载的 \(pages.items.count) 条记录。\(search ? "关键词结果由 NVD 提供。" : "")")
@@ -131,7 +169,29 @@ struct FeedView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(14)
+        .scrollDismissesKeyboard(.interactively)
         .refreshable { await refresh() }
+    }
+
+    private func suggestion(_ title: String, _ value: String, _ icon: String) -> some View {
+        Button { query = value } label: {
+            HStack {
+                Image(systemName: icon).frame(width: 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(value).font(.headline.monospaced()).foregroundStyle(.primary)
+                    Text(title).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "arrow.up.left")
+            }.padding(.vertical, 5)
+        }
+    }
+
+    private var progressText: String {
+        if waiting { return search ? "正在搜索" : "正在获取最新情报" }
+        if session.preview == nil { return "正在更新" }
+        return session.provisional.isEmpty ? "正在补充情报" : "正在核对 CVE 记录"
     }
 
     private var emptyHint: String {
@@ -169,25 +229,37 @@ struct FeedView: View {
     private var quickFilters: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip("全部", selected: !filter.active) { filter = FeedFilter(order: filter.order) }
-                chip("KEV", selected: filter.kevOnly) { filter.kevOnly.toggle() }
-                if !search { chip("已关注", selected: filter.following) { filter.following.toggle() } }
-                chip("未读", selected: filter.unread) { filter.unread.toggle() }
+                chip("全部", selected: !filter.active) { clearFilters() }
+                chip("KEV", icon: "bolt.fill", selected: filter.kevOnly) { filter.kevOnly.toggle() }
+                if !search { chip("已关注", icon: "star", selected: filter.following) { filter.following.toggle() } }
+                chip("未读", icon: "envelope", selected: filter.unread) { filter.unread.toggle() }
                 if let band = filter.severity {
                     chip(band.title + " ×", selected: true) { filter.severity = nil }
                 }
             }
+            .padding(.vertical, 4)
         }
         .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
-    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func clearFilters() {
+        filter = FeedFilter(order: filter.order)
+        showTextFilter = false
+    }
+
+    private func chip(_ title: String, icon: String? = nil, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 15).padding(.vertical, 9)
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon).font(.caption) }
+                Text(title)
+            }
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 13).padding(.vertical, 8)
                 .foregroundStyle(selected ? Color(uiColor: .systemBackground) : Color.primary)
                 .background(selected ? Color.intel : Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -214,6 +286,8 @@ struct FeedView: View {
     }
 
     private func reset() {
+        searchTask?.cancel()
+        searchTask = nil
         submitted = ""
         searchResults = FeedSession()
     }
@@ -226,29 +300,158 @@ struct FeedView: View {
         guard !term.isEmpty else { return }
         reset()
         submitted = term
-        Task { await load(0) }
+        searchTask = Task { await load(0) }
     }
 
     @MainActor private func load(_ offset: Int) async {
-        let state = session
-        guard browsing, !state.loading else { return }
-        state.loading = true
-        state.error = nil
-        defer { state.loading = false }
-        do {
-            let page: CVEPage
-            if search {
-                page = try await library.provider.search(submitted, offset: offset)
-            } else {
-                page = try await library.provider.latest(offset: offset)
+        guard browsing else { return }
+        await session.load(library.provider, query: search ? submitted : nil, at: offset)
+    }
+}
+
+private struct RiskOverview: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let items: [CVE]
+    @Binding var selected: Severity?
+    let busy: Bool
+    let pending: Int
+    let refreshed: Date?
+    let failed: Bool
+
+    private let bands: [Severity] = [.critical, .high, .medium, .low]
+    private var loading: Bool { items.isEmpty && (busy || refreshed == nil) && !failed }
+
+    var body: some View {
+        let counts = Dictionary(grouping: items) { Severity($0.severity) }.mapValues(\.count)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: typeSize.isAccessibilitySize ? 2 : 4)
+        VStack(alignment: .leading, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    heading.fixedSize()
+                    Spacer(minLength: 8)
+                    status.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 6) { heading; status }
             }
-            guard !Task.isCancelled else { return }
-            state.pages.accept(page, at: offset)
-            state.refreshed = Date()
-        } catch {
-            guard !Task.isCancelled else { return }
-            state.error = error.localizedDescription
-            state.failedOffset = offset
+            distribution(counts)
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(bands) { band in
+                    Button { toggle(band) } label: {
+                        VStack(spacing: 3) {
+                            Text(loading || (failed && items.isEmpty) ? "—" : String(counts[band, default: 0]))
+                                .font(.system(.title2, design: .rounded, weight: .bold))
+                                .monospacedDigit()
+                            HStack(spacing: 5) {
+                                Circle().fill(color(band)).frame(width: 7, height: 7)
+                                Text(band.title).font(.caption.weight(.medium))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .padding(.vertical, 4)
+                        .background(.white.opacity(selected == band ? 0.17 : 0), in: RoundedRectangle(cornerRadius: 12))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(items.isEmpty)
+                    .accessibilityLabel("\(band.title)筛选")
+                    .accessibilityValue(items.isEmpty ? "暂无数据" : "\(counts[band, default: 0]) 条")
+                    .accessibilityAddTraits(selected == band ? .isSelected : [])
+                }
+            }
+            if counts[.unknown] != nil || counts[Severity.none] != nil {
+                HStack(spacing: 15) {
+                    ForEach([Severity.unknown, Severity.none]) { band in
+                        if let count = counts[band] {
+                            Button { toggle(band) } label: {
+                                Text("\(band.title) \(count) 条").underline(selected == band)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .font(.caption).foregroundStyle(.white.opacity(0.85))
+            }
         }
+        .padding(16)
+        .foregroundStyle(.white)
+        .background(
+            LinearGradient(colors: [Color(red: 0.055, green: 0.16, blue: 0.21),
+                                    Color(red: 0.025, green: 0.29, blue: 0.30)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+    }
+
+    private var heading: some View {
+        Label("风险分布", systemImage: "waveform.path.ecg")
+            .font(.subheadline.weight(.semibold))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var status: some View {
+        HStack(spacing: 6) {
+            if failed {
+                Image(systemName: "exclamationmark.circle")
+                Text("更新失败")
+            } else if loading || busy {
+                ProgressView().controlSize(.mini).tint(.white)
+                Text(loading ? "正在连接" : (pending > 0 ? "核对中 · \(pending) 条" : "更新中"))
+            } else if let refreshed {
+                Text("\(items.count) 条 ·")
+                Text(refreshed, style: .time)
+                Text("更新")
+            }
+        }
+        .font(.caption.monospacedDigit())
+        .foregroundStyle(.white.opacity(0.86))
+    }
+
+    private func distribution(_ counts: [Severity: Int]) -> some View {
+        GeometryReader { proxy in
+            HStack(spacing: 0) {
+                ForEach(Severity.allCases) { band in
+                    if let count = counts[band] {
+                        color(band)
+                            .frame(width: proxy.size.width * CGFloat(count) / CGFloat(max(items.count, 1)))
+                    }
+                }
+            }
+        }
+        .frame(height: 6)
+        .background(.white.opacity(0.15))
+        .clipShape(Capsule())
+        .accessibilityHidden(true)
+    }
+
+    private func toggle(_ band: Severity) {
+        selected = selected == band ? nil : band
+    }
+
+    private func color(_ band: Severity) -> Color {
+        switch band {
+        case .critical: return Color(red: 1, green: 0.43, blue: 0.53)
+        case .high: return Color(red: 1, green: 0.70, blue: 0.36)
+        case .medium: return Color(red: 0.69, green: 0.64, blue: 1)
+        case .low: return Color(red: 0.29, green: 0.86, blue: 0.72)
+        case .none, .unknown: return .white.opacity(0.52)
+        }
+    }
+}
+
+private struct FeedPlaceholder: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Capsule().frame(width: 132, height: 12)
+                Spacer()
+                Capsule().frame(width: 64, height: 20)
+            }
+            Capsule().frame(height: 12)
+            Capsule().frame(maxWidth: 208, maxHeight: 12)
+            Capsule().frame(width: 76, height: 9)
+        }
+        .padding(.vertical, 10)
+        .foregroundStyle(.quaternary)
+        .accessibilityHidden(true)
     }
 }

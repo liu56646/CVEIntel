@@ -72,12 +72,27 @@ struct CVEPage: Sendable {
     let next: Int?
 }
 
+// Provisional summaries can be opened, but must never become offline snapshots.
+struct FeedPreview: Sendable {
+    let items: [CVE]
+    let provisional: Set<String>
+}
+
+typealias PageUpdate = @MainActor @Sendable (FeedPreview) -> Void
+typealias RecordUpdate = @MainActor @Sendable (CVE) -> Void
+
+enum IntelSource: String, CaseIterable, Sendable {
+    case feed = "近期情报", directory = "CNA 目录", record = "CVE 详情"
+    case kev = "CISA KEV", epss = "FIRST EPSS", nvd = "NVD"
+}
+
 protocol IntelProviding: Sendable {
     func preferCVEServices(_ preferred: Bool) async
-    func latest(offset: Int) async throws -> CVEPage
-    func search(_ query: String, offset: Int) async throws -> CVEPage
-    func detail(_ id: String) async throws -> CVE
+    func latest(offset: Int, update: PageUpdate?) async throws -> CVEPage
+    func search(_ query: String, offset: Int, update: PageUpdate?) async throws -> CVEPage
+    func detail(_ id: String, refresh: Bool, update: RecordUpdate?) async throws -> CVE
     func directory() async throws -> [CNA]
+    func check(_ source: IntelSource) async throws -> String
 }
 
 enum IntelError: LocalizedError, Equatable {

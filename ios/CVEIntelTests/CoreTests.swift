@@ -25,6 +25,49 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(sample.matches("CWE-79"))
     }
 
+    @MainActor func testPreviewDoesNotReplaceVerifiedItemsOrAdvancePagination() async {
+        let state = FeedSession()
+        let summary = CVE(id: sample.id, title: "Temporary title")
+        let early = FeedPreview(items: [summary, other], provisional: [summary.id, other.id])
+        state.show(early, at: 0)
+        XCTAssertEqual(state.preview?.items, [summary, other])
+        XCTAssertTrue(state.pages.items.isEmpty)
+        state.finish()
+        XCTAssertTrue(state.provisional.isEmpty)
+        XCTAssertNil(state.preview)
+
+        state.pages.accept(CVEPage(items: [sample], next: 1), at: 0)
+        state.show(early, at: 0)
+        XCTAssertNil(state.preview, "Pull-to-refresh should keep the old page visible")
+        state.show(early, at: 1)
+        XCTAssertEqual(state.preview?.items, [sample, other])
+        XCTAssertEqual(state.provisional, [other.id])
+        state.finish()
+        XCTAssertEqual(state.pages.items, [sample])
+        XCTAssertEqual(state.pages.next, 1)
+    }
+
+    @MainActor func testFailedVerificationDiscardsSummaryAndRetainsPreviousPage() async {
+        let state = FeedSession()
+        let provider = IntelProvider { request in
+            if request.url?.host == "cve.now" {
+                return Data(#"{"items":[{"id":"CVE-2024-1010","title":"Not verified"}]}"#.utf8)
+            }
+            throw URLError(.notConnectedToInternet)
+        }
+        await state.load(provider, query: nil, at: 0)
+        XCTAssertNotNil(state.error)
+        XCTAssertFalse(state.loading)
+        XCTAssertTrue(state.pages.items.isEmpty)
+        XCTAssertNil(state.preview)
+        XCTAssertNil(state.refreshed)
+        state.pages.accept(CVEPage(items: [sample], next: 1), at: 0)
+        await state.load(provider, query: nil, at: 0)
+        XCTAssertEqual(state.pages.items, [sample])
+        XCTAssertEqual(state.pages.next, 1)
+        XCTAssertEqual(state.failedOffset, 0)
+    }
+
     func testPaginationUpdatesDuplicateAndRefreshReplacesAll() {
         var feed = FeedPages()
         feed.accept(CVEPage(items: [sample, sample], next: 2), at: 0)

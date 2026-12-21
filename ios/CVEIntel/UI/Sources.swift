@@ -3,8 +3,14 @@ import SwiftUI
 struct SourceView: View {
     @Environment(Library.self) private var library
     @State private var checking = false
-    @State private var result: [String: String] = [:]
+    @State private var result: [IntelSource: ProbeResult] = [:]
     @State private var checkedAt: Date?
+
+    private struct ProbeResult: Sendable {
+        let message: String
+        let elapsed: TimeInterval
+        let success: Bool
+    }
 
     var body: some View {
         Form {
@@ -22,16 +28,22 @@ struct SourceView: View {
                 }
                 .disabled(checking)
             } footer: {
-                Text("首选详情源请求失败时会尝试备用源。近期编号来自 cvelistV5 或 cve.now，目录来自 CVE Program，必要时由 jsDelivr 镜像获取。关键词搜索使用 NVD。")
+                Text("首选详情源不可用时自动尝试备用源。首页先显示 cve.now 摘要，再核对 CVE 记录。CNA 目录优先使用 jsDelivr 镜像。")
             }
             Section {
-                ForEach(["CNA 目录", "CVE 详情", "CISA KEV", "FIRST EPSS", "NVD"], id: \.self) { label in
-                    LabeledContent(label, value: result[label] ?? "未检查")
+                ForEach(IntelSource.allCases, id: \.self) { source in
+                    probeRow(source)
                 }
-                if checking { ProgressView("正在检查") }
-                else { Button("检查数据源") { Task { await check() } } }
+                Button { Task { await check() } } label: {
+                    Label(checking ? "检查中 · \(result.count)/\(IntelSource.allCases.count)" : "检查数据源",
+                          systemImage: "arrow.triangle.2.circlepath")
+                        .frame(maxWidth: .infinity)
+                }
+                .disabled(checking)
+            } header: {
+                Text("数据源响应")
             } footer: {
-                Text("按需查询公开样本 CVE-2024-3094、CNA 目录和 NVD 关键词 xz。KEV 可能使用一小时内的内存缓存。")
+                Text("各项独立检查，耗时包含备用源重试。使用公开样本 CVE-2024-3094 和 NVD 关键词 xz。KEV 可能使用一小时内的内存缓存。")
                 if let checkedAt { Text("上次检查 \(checkedAt.formatted())") }
             }
         }
@@ -39,25 +51,59 @@ struct SourceView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    private func probeRow(_ source: IntelSource) -> some View {
+        let entry = result[source]
+        return HStack(spacing: 12) {
+            if let entry {
+                Image(systemName: entry.success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .foregroundStyle(entry.success ? Color.intel : .orange)
+                    .accessibilityLabel(entry.success ? "可用" : "检查失败")
+            } else if checking {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: "circle.dashed").foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(source.rawValue).font(.body.weight(.medium))
+                Text(entry?.message ?? (checking ? "正在连接" : "未检查"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let entry {
+                Text(entry.elapsed.formatted(.number.precision(.fractionLength(2))) + " 秒")
+                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+    }
+
     @MainActor private func check() async {
+        guard !checking else { return }
         checking = true
         result.removeAll()
         defer { checking = false; checkedAt = Date() }
         let provider = library.provider
-        do {
-            let directory = try await provider.directory()
-            result["CNA 目录"] = "\(directory.count) 个机构"
-        } catch { result["CNA 目录"] = error.localizedDescription }
-        do {
-            let item = try await provider.detail("CVE-2024-3094")
-            result["CVE 详情"] = item.id
-            result["CISA KEV"] = item.kev == nil ? "无数据" : "可用"
-            result["FIRST EPSS"] = item.epss == nil ? "无数据" : "可用"
-        } catch { result["CVE 详情"] = error.localizedDescription }
-        do {
-            let page = try await provider.search("xz", offset: 0)
-            result["NVD"] = "返回 \(page.items.count) 条"
-        } catch { result["NVD"] = error.localizedDescription }
+        await withTaskGroup(of: (IntelSource, ProbeResult).self) { group in
+            for source in IntelSource.allCases {
+                group.addTask {
+                    let start = ContinuousClock.now
+                    let message: String
+                    let success: Bool
+                    do {
+                        message = try await provider.check(source)
+                        success = true
+                    } catch {
+                        message = error.localizedDescription
+                        success = false
+                    }
+                    let duration = start.duration(to: .now).components
+                    let elapsed = Double(duration.seconds) + Double(duration.attoseconds) / 1e18
+                    return (source, ProbeResult(message: message, elapsed: elapsed, success: success))
+                }
+            }
+            for await (source, value) in group { result[source] = value }
+        }
     }
 }
 

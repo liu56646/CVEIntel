@@ -2,15 +2,6 @@ import Foundation
 import Observation
 import SwiftData
 
-// The home and CNA tabs must page through the same in-memory delta snapshot.
-@Observable final class FeedSession {
-    var pages = FeedPages()
-    var loading = false
-    var error: String?
-    var failedOffset = 0
-    var refreshed: Date?
-}
-
 @MainActor @Observable final class Library {
     let provider: any IntelProviding
     let latest = FeedSession()
